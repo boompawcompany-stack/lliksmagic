@@ -111,7 +111,7 @@ try{Object.assign(D,JSON.parse(localStorage.getItem('lliks')||'{}'))}catch(e){}
 function store(){try{localStorage.setItem('lliks',JSON.stringify(D))}catch(e){}}
 function save(){store();if(user&&synced)push()}
 // ===== ACCOUNT, CLOUD BACKUP, FULLSCREEN =====
-const info=()=>user?'✓ Signed in: '+(user.email||user.displayName)+' | '+cloud:'Not signed in, saved on this device only';
+const info=()=>user?'✓ Signed in | '+cloud:'Not signed in, saved on this device only';
 function setCS(t){cloud=t;const e=$('#cs');if(e)e.textContent=info()}
 function push(){setCS('Saving...');db.doc('users/'+user.uid).set(D).then(()=>setCS('Cloud saved '+new Date().toLocaleTimeString())).catch(e=>{setCS('Save failed: '+e.code);toast('Cloud save failed')})}
 async function load(){setCS('Loading cloud save...');if($('#cs'))home();
@@ -122,6 +122,9 @@ const backup=()=>synced?push():load();
 const acct=()=>`<button onclick="${user?'backup()':'login()'}">${user?'Backup now':'Sign in with Google'}</button><small id="cs">${esc(info())}</small>`;
 function full(){const d=document.documentElement;if(!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen().then(()=>screen.orientation.lock('landscape')).catch(()=>{})}
 addEventListener('click',e=>{if(!e.target.closest('input,[onclick="login()"]'))full()});
+if(document.documentElement.requestFullscreen&&!matchMedia('(display-mode: fullscreen)').matches){
+ const s=document.createElement('div');s.style.cssText='position:fixed;inset:0;z-index:10;display:grid;place-content:center;text-align:center;background:#141a2e;font-size:22px';
+ s.innerHTML='<h1>lliksmagic</h1><p>Tap to play</p>';s.onclick=()=>s.remove();document.body.appendChild(s)}
 function toast(m){const t=$('#msg');t.textContent=m;t.style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>t.style.opacity=0,1500)}
 if(window.firebase&&FB.apiKey!='YOUR_API_KEY'){
  firebase.initializeApp(FB);auth=firebase.auth();db=firebase.firestore();
@@ -429,3 +432,5 @@ let last=0;function loop(ms){const dt=Math.min(.05,(ms-last)/1000);last=ms;
  requestAnimationFrame(loop)}
 home();requestAnimationFrame(loop);
 </script></body></html>
+
+            
