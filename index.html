@@ -106,22 +106,34 @@ const desc=n=>SK[n].ops.split(';').map(o=>{const a=o.split(' ');return a[0]=='B'
 const WP=[['Pistol',.5,1,0,14,0,0,'#ffe08a'],['SMG',.16,1,.15,9,0,0,'#9ff'],['Shotgun',.8,7,.7,13,1,0,'#ffb060'],['Rifle',.3,1,0,24,2,0,'#7bd88f'],['Railgun',1,1,0,110,99,0,'#d5bfff'],['Launcher',1.1,1,0,55,0,90,'#ff6a5a']];
 
 let D={name:'',coins:300,owned:['Fireburst','Ward Shield','First Aid'],eq:['Fireburst','Ward Shield','First Aid'],hero:'man',best:0};
-let auth,db,user=null,G=null,P,room='',roomBest=0,unsub,tt,rnd=Math.random,joy={id:null,x:0,y:0},dpr=1;
+let cloud='',synced=false,auth,db,user=null,G=null,P,room='',roomBest=0,unsub,tt,rnd=Math.random,joy={id:null,x:0,y:0},dpr=1;
 try{Object.assign(D,JSON.parse(localStorage.getItem('lliks')||'{}'))}catch(e){}
 function store(){try{localStorage.setItem('lliks',JSON.stringify(D))}catch(e){}}
-function save(){store();if(user)db.doc('users/'+user.uid).set(D).catch(()=>toast('Cloud save failed'))}
+function save(){store();if(user&&synced)push()}
+// ===== ACCOUNT, CLOUD BACKUP, FULLSCREEN =====
+const info=()=>user?'✓ Signed in: '+(user.email||user.displayName)+' | '+cloud:'Not signed in, saved on this device only';
+function setCS(t){cloud=t;const e=$('#cs');if(e)e.textContent=info()}
+function push(){setCS('Saving...');db.doc('users/'+user.uid).set(D).then(()=>setCS('Cloud saved '+new Date().toLocaleTimeString())).catch(e=>{setCS('Save failed: '+e.code);toast('Cloud save failed')})}
+async function load(){setCS('Loading cloud save...');if($('#cs'))home();
+ try{const s=await db.doc('users/'+user.uid).get();if(s.exists){const n=D.name;Object.assign(D,s.data());D.name=D.name||n;store()}synced=true;push()}
+ catch(e){setCS('Cloud load failed: '+(e.code||e.message));toast('Cloud load failed')}
+ if($('#cs'))home()}
+const backup=()=>synced?push():load();
+const acct=()=>`<button onclick="${user?'backup()':'login()'}">${user?'Backup now':'Sign in with Google'}</button><small id="cs">${esc(info())}</small>`;
+function full(){const d=document.documentElement;if(!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen().then(()=>screen.orientation.lock('landscape')).catch(()=>{})}
+addEventListener('click',e=>{if(!e.target.closest('input,[onclick="login()"]'))full()});
 function toast(m){const t=$('#msg');t.textContent=m;t.style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>t.style.opacity=0,1500)}
 if(window.firebase&&FB.apiKey!='YOUR_API_KEY'){
  firebase.initializeApp(FB);auth=firebase.auth();db=firebase.firestore();
- auth.onAuthStateChanged(async u=>{user=u;if(!u)return;try{const s=await db.doc('users/'+u.uid).get();if(s.exists){const n=D.name;Object.assign(D,s.data());D.name=D.name||n;store()}else save();toast('Signed in');if(!G)home()}catch(e){user=null;toast('Cloud load failed')}})}
+ auth.onAuthStateChanged(u=>{user=u;synced=false;if(u){toast('Signed in');load()}})}
 function login(){if(!auth)return toast('Add your Firebase config first');auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>toast({'auth/unauthorized-domain':'Add this domain in Firebase Authorized domains','auth/operation-not-allowed':'Enable Google sign-in in Firebase','auth/operation-not-supported-in-this-environment':'Open the game from a web link, not a file'}[e.code]||e.code))}
 
 // ===== MENUS =====
 const back='<button onclick="home()">Back</button>';
 function home(){G=null;room='';unsub&&unsub();$('#hud').hidden=true;
- if(!D.name){U.innerHTML='<h1>lliksmagic</h1><p>Choose your name. You can only set it once.</p><input id="n" maxlength="16" placeholder="1-16 characters"><br><button class="go" onclick="setName()">Confirm name</button><br><button onclick="login()">Sign in with Google</button>';return}
+ if(!D.name){U.innerHTML='<h1>lliksmagic</h1><p>Choose your name. You can only set it once.</p><input id="n" maxlength="16" placeholder="1-16 characters"><br><button class="go" onclick="setName()">Confirm name</button><br>'+acct();return}
  U.innerHTML=`<h1>lliksmagic</h1><div class="row"><div><canvas id="pv" width="160" height="160" style="width:min(150px,36vh)"></canvas><br>${['man','woman'].map(h=>`<button class="${D.hero==h?'on':''}" onclick="D.hero='${h}';save();home()">${h=='man'?'Man':'Woman'}</button>`).join('')}</div>
-<div><p>${esc(D.name)} | ${D.coins} coins | Best wave ${D.best}</p><button class="go" onclick="start()">Play</button><br><button onclick="shop('Attack')">Skill shop</button><button onclick="loadout()">Loadout</button><br><button onclick="gacha()">Gacha</button><button onclick="rooms()">Rooms</button><br><button onclick="login()">${user?'Google connected':'Sign in with Google'}</button></div></div>`;
+<div><p>${esc(D.name)} | ${D.coins} coins | Best wave ${D.best}</p><button class="go" onclick="start()">Play</button><br><button onclick="shop('Attack')">Skill shop</button><button onclick="loadout()">Loadout</button><br><button onclick="gacha()">Gacha</button><button onclick="rooms()">Rooms</button><br>${acct()}</div></div>`;
  const c=$('#pv').getContext('2d');c.scale(3.4,3.4);hero(c,21,28,D.hero,1,0)}
 function setName(){const n=$('#n').value.trim();if(n.length<1||n.length>16)return toast('Use 1-16 characters');D.name=n;save();home()}
 const card=(n,tag,fn,on)=>`<button class="${on?'on':''}" onclick="${fn}('${n}')">${n}<small>${desc(n)}</small><small>${tag}</small></button>`;
