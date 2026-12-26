@@ -1,7 +1,9 @@
 {
   "name": "lliksmagic",
   "short_name": "lliksmagic",
+  "description": "Zombie shooting game by BOOMPAWCOMPANY.",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#190b33",
   "theme_color": "#190b33",
