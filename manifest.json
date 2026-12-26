@@ -1,6 +1,6 @@
 {
-  "name": "Lliksmagic",
-  "short_name": "Lliksmagic",
+  "name": "lliksmagic",
+  "short_name": "lliksmagic",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#190b33",
