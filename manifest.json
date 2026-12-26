@@ -4,7 +4,7 @@
   "description": "Zombie shooting game by BOOMPAWCOMPANY.",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "fullscreen",
+  "display": "fullscreen-sticky",
   "background_color": "#190b33",
   "theme_color": "#190b33",
   "orientation": "landscape",
