@@ -156,18 +156,27 @@ function report(){if(!room||!user)return;roomBest=Math.max(roomBest,G?G.wave:0);
 // ===== CO-OP (P2P, chủ phòng tính toán) =====
 let peer,conns=[],link,host=false,me=0,sent=0,dead=0,tick=0,base;
 const alive=()=>G.pl.filter(p=>p.hp>0),near=o=>alive().reduce((m,p)=>!m||dist(p,o)<dist(m,o)?p:m,null)||G.pl[0],many=k=>1+k*(G.pl.length-1);
-function as(p,f){const a=P,e=D.eq;P=p;D.eq=p.eq;G.cd=p.cd;G.fire=p.fire;G.orbs=p.orbs;f();p.fire=G.fire;P=a;D.eq=e;G.cd=a.cd;G.orbs=a.orbs}
+function as(p,f){const a=P,e=D.eq;P=p;D.eq=p.eq;G.cd=p.cd;G.fire=p.fire;G.orbs=p.orbs;f();p.fire=G.fire;p.cd=G.cd;p.orbs=G.orbs;P=a;D.eq=e;G.cd=a.cd;G.orbs=a.orbs}
 const each=f=>G.pl.forEach(p=>p.hp>0&&as(p,f)),bc=m=>conns.forEach(c=>c.open&&c.send(m));
 const info2=()=>({eq:[...D.eq],hero:D.hero,name:D.name});
 const mate=c=>Object.assign(JSON.parse(base),c.who,{x:P.x+40,y:P.y,cd:[0,0,0],orbs:{},in:[0,0],c:c.peer});
 function lobby(){G=null;$('#hud').hidden=true;U.innerHTML=`<h1>${room}</h1><p id="st"></p><p id="pl"></p>${host?'<button class="go" onclick="start()">Start</button>':'<p>Chờ chủ phòng bắt đầu...</p>'}<button onclick="home()">Leave room</button>`;status()}
-function status(t){const e=$('#st');if(e)e.textContent=t||(host?'Người chơi trong phòng: '+(1+conns.length):link&&link.open?'Đã vào phòng':'Đang kết nối...')}
+function status(t){const e=$('#st');if(e)e.textContent=t||(host?peer?.open?'✓ Phòng đã mở. Người chơi: '+(1+conns.length):'Đang mở phòng...':link?.open?'✓ Đã vào phòng':'Đang tìm chủ phòng...')}
+let timer;
+const retry=(ms=3000)=>{clearTimeout(timer);timer=setTimeout(wake,ms)};
+function wake(){if(!peer||link?.open)return;if(peer.destroyed)connect();else if(peer.disconnected)peer.reconnect();else if(!host)dial()}
+function dial(){if(!peer?.open||link?.open)return;link?.close();const c=link=peer.connect('lliks-'+room,{reliable:true});let up;
+ c.on('open',()=>{if(c!=link)return c.close();up=1;clearTimeout(timer);c.send(['hi',info2()]);status()});c.on('data',fromHost);
+ c.on('close',()=>{if(up&&c==link){toast('Chủ phòng đã thoát');home()}});retry(10000)}
 function connect(){leave();if(!window.Peer)return status('Không tải được PeerJS');
- peer=host?new Peer('lliks-'+room):new Peer();peer.on('error',e=>{status('Lỗi kết nối: '+e.type);toast('Room error: '+e.type)});
- if(host)peer.on('connection',c=>{c.on('data',m=>fromGuest(c,m));c.on('close',()=>{conns=conns.filter(x=>x!=c);if(G)G.pl=G.pl.filter(p=>p.c!=c.peer);status()})});
- else peer.on('open',()=>{link=peer.connect('lliks-'+room,{reliable:true});link.on('open',()=>{link.send(['hi',info2()]);status()});link.on('data',fromHost);link.on('close',()=>{toast('Chủ phòng đã thoát');home()})})}
-function leave(){const p=peer;peer=link=null;conns=[];p&&p.destroy()}
-function fromGuest(c,[k,a,b]){if(k=='hi'){c.who=a;conns.push(c);if(G)G.pl.push(mate(c));status();return}
+ const p=peer=host?new Peer('lliks-'+room):new Peer();
+ p.on('open',()=>{status();host||dial()});
+ p.on('disconnected',()=>{if(p==peer)retry()});
+ p.on('error',e=>{if(p!=peer)return;status(e.type=='peer-unavailable'?'Chưa thấy chủ phòng, đang thử lại...':'Lỗi kết nối ('+e.type+'), đang thử lại...');retry()});
+ if(host)p.on('connection',c=>{c.on('data',m=>fromGuest(c,m));c.on('close',()=>{conns=conns.filter(x=>x!=c);if(G&&!conns.some(x=>x.peer==c.peer))G.pl=G.pl.filter(q=>q.c!=c.peer);status()})})}
+function leave(){const p=peer;clearTimeout(timer);peer=link=null;conns=[];p&&p.destroy()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden||!peer)return;if(host&&peer.open)peer.disconnect();else wake()});
+function fromGuest(c,[k,a,b]){if(k=='hi'){c.who=a;conns=conns.filter(x=>x.peer!=c.peer).concat(c);if(G&&!G.pl.some(q=>q.c==c.peer))G.pl.push(mate(c));status();return}
  const p=G&&G.pl.find(p=>p.c==c.peer);if(!p)return;if(k=='m')p.in=[a,b];else if(p.hp>0)as(p,()=>{if(k=='c'){const x=G.pause;G.pause=false;cast(a);G.pause=x}else if(p.up>0){const[s,,,,v]=UP[a];p[s]+=v;if(s=='mh'){p.max+=v;heal(v)}p.up--;p.got++}})}
 function fromHost(m){if(m[0]=='e'){if(G)end();return}const n=JSON.parse(m[1]);if(n.id==dead)return;if(!G||G.id!=n.id){sent=0;offer=null;U.innerHTML='';$('#hud').hidden=false}
  const q=G&&G.id==n.id&&G.pause;me=n.pl.findIndex(p=>p.c==peer.id);if(me<0)return;G=n;G.pause=q;P=G.pl[me];G.cd=P.cd;G.orbs=P.orbs}
@@ -185,7 +194,7 @@ function start(){
  if(room&&!host)return;
  G={t:0,wave:1,en:[],bu:[],it:[],z:[],tu:[],w:[],m:[],fx:[],cd:[0,0,0],kills:0,coins:0,sp:0,fire:0,ef:[],sets:{},bid:0,offer:null,stop:0,orbs:{},dc:[],rp:[],wt:0,eb:[],boss:null};
  P={x:0,y:0,hp:100,max:100,sh:0,sp:140,pow:1,lv:1,xp:0,fx:1,fy:0,face:1,wp:0,b:{},gd:0,sd:0,n:0,up:0,mh:0,rg:0,ms:0,fr:0,cr:0,ar:0,mg:0,bh:0};
- rnd=room?seeded(room):Math.random;G.id=Date.now();Object.assign(P,{got:0,orbs:{}});base=JSON.stringify(P);Object.assign(P,info2(),{cd:G.cd});G.orbs=P.orbs;G.pl=[P,...conns.map(mate)];U.innerHTML='';$('#hud').hidden=false;
+ rnd=room?seeded(room):Math.random;G.id=Date.now();Object.assign(P,{got:0,orbs:{},fire:0});base=JSON.stringify(P);Object.assign(P,info2(),{cd:G.cd});G.orbs=P.orbs;G.pl=[P,...conns.map(mate)];U.innerHTML='';$('#hud').hidden=false;
  try{document.documentElement.requestFullscreen().then(()=>screen.orientation.lock('landscape')).catch(()=>{})}catch(e){}}
 function end(){if(room&&host)bc(['e']);else dead=G.id;D.coins+=G.coins;D.best=Math.max(D.best,G.wave);save();report();const s=`Wave ${G.wave} | ${G.kills} kills | +${G.coins} coins`;G=null;joy={id:null,x:0,y:0};$('#hud').hidden=true;
  U.innerHTML=`<h1>Run over</h1><p>${s}</p>${room&&!host?'':'<button class="go" onclick="start()">Play again</button>'}${room?`<button onclick="lobby()">Back to room</button>`:back}`}
@@ -324,7 +333,7 @@ function bossHUD(cx,W){if(!bossOn())return;const e=G.boss,B=BOSS[e.bk],w=Math.mi
  box(g,x,77,w,10,'#ffffff22');box(g,x,77,w*e.gh,10,'#fff');box(g,x,77,w*f,10,B.c);for(let i=1;i<10;i++)box(g,x+w*i/10,77,1,10,'#000a')}
 function update(dt){
  G.t+=dt;G.banner-=dt;if(G.t<PREP)toast('Get ready! '+Math.ceil(PREP-G.t));else if(!bossOn())G.wt+=dt;const w=1+(G.wt/20|0);if(w>G.wave){G.wave=w;G.banner=2.5;if(w%10==0)spawnBoss();report()}
- G.stop-=dt;if(!(G.t<PREP||G.stop>0||bossOn()))G.sp+=dt*(1.2+G.wave*.45)*ease(G.wave)*many(.5);while(G.sp>=1){G.sp--;if(G.en.length<200){const a=alive();P=a[Math.random()*a.length|0]||P;spawn()}}
+ G.stop-=dt;if(!(G.t<PREP||G.stop>0||bossOn()))G.sp+=dt*(1.2+G.wave*.45)*ease(G.wave)*many(.5);while(G.sp>=1){G.sp--;if(G.en.length<200){const a=alive();P=(a.length>1?a[Math.random()*a.length|0]:a[0])||P;spawn()}}
  P=G.pl[0];
  each(()=>{for(const k in P.b)P.b[k].t-=dt;
  let[mx,my]=P.in||dir();const l=Math.hypot(mx,my);P.move=l>.1;
